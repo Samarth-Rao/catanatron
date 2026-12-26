@@ -744,3 +744,31 @@ def test_alphabeta_can_answer_trade_offers():
     responder = game.state.current_player()
     action = responder.decide(game, game.playable_actions)  # used to raise
     assert action.action_type in (ActionType.ACCEPT_TRADE, ActionType.REJECT_TRADE)
+
+
+def test_blocked_endpoint_stays_blocked_after_road_is_cut():
+    # Blue's road ends at node 10, where Red has settled (blocked, as in the test above).
+    # White then cuts another of Blue's roads in the middle, at node 14. Rebuilding Blue's
+    # networks after the cut must not hand node 10 back to Blue.
+    players = [SimplePlayer(Color.RED), SimplePlayer(Color.BLUE), SimplePlayer(Color.WHITE)]
+    game = Game(players)
+    board = game.state.board
+
+    board.build_settlement(Color.BLUE, 12, initial_build_phase=True)
+    for edge in [(12, 11), (11, 10), (12, 13), (13, 14), (14, 15)]:
+        board.build_road(Color.BLUE, edge)
+
+    board.build_settlement(Color.RED, 8, initial_build_phase=True)
+    board.build_road(Color.RED, (8, 9))
+    board.build_road(Color.RED, (9, 10))
+    board.build_settlement(Color.RED, 10, initial_build_phase=False)
+
+    board.build_settlement(Color.WHITE, 36, initial_build_phase=True)
+    board.build_road(Color.WHITE, (36, 37))
+    board.build_road(Color.WHITE, (37, 14))
+    board.build_settlement(Color.WHITE, 14, initial_build_phase=False)
+
+    blue_edges = board.buildable_edges(Color.BLUE)
+    assert all(10 not in edge and 14 not in edge for edge in blue_edges), (
+        f"Blue builds from an enemy settlement: {[e for e in blue_edges if 10 in e or 14 in e]}"
+    )

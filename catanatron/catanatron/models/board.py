@@ -173,10 +173,9 @@ class Board:
 
         while len(agenda) != 0:
             n = agenda.pop()
-            visited.add(n)
-
             if self.is_enemy_node(n, color):
-                continue  # end of the road
+                continue  # an enemy building ends the road and is not part of the network
+            visited.add(n)
 
             neighbors = [v for v in STATIC_GRAPH.neighbors(n) if v not in visited]
             expandable = [v for v in neighbors if self.roads.get((n, v), None) == color]
