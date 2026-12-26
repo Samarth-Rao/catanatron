@@ -680,3 +680,67 @@ def test_seeded_games_are_isolated_from_each_other():
 
     assert [str(a) for a in game_a.state.action_records] == solo_a
     assert [str(a) for a in game_b.state.action_records] == solo_b
+
+
+def _advance_to_post_roll_turn_of_seat(game, seat):
+    while not (
+        game.state.current_turn_index == seat
+        and game.state.current_prompt == ActionPrompt.PLAY_TURN
+        and any(a.action_type == ActionType.END_TURN for a in game.playable_actions)
+    ):
+        game.play_tick()
+
+
+def test_trade_responders_never_include_offerer():
+    # Offerer in a middle seat used to be asked about its own offer.
+    players = [
+        SimplePlayer(Color.RED),
+        SimplePlayer(Color.BLUE),
+        SimplePlayer(Color.WHITE),
+        SimplePlayer(Color.ORANGE),
+    ]
+    game = Game(players, seed=1)
+    _advance_to_post_roll_turn_of_seat(game, 2)
+    offerer = game.state.current_color()
+    player_deck_replenish(game.state, offerer, WOOD, 1)
+    game.execute(
+        Action(offerer, ActionType.OFFER_TRADE, (1, 0, 0, 0, 0, 0, 1, 0, 0, 0))
+    )
+    asked = []
+    while game.state.current_prompt == ActionPrompt.DECIDE_TRADE:
+        color = game.state.current_color()
+        asked.append(color)
+        game.execute(Action(color, ActionType.REJECT_TRADE, game.state.current_trade))
+    assert offerer not in asked
+    assert sorted(asked, key=str) == sorted(
+        [c for c in game.state.colors if c != offerer], key=str
+    )
+    assert game.state.current_prompt == ActionPrompt.PLAY_TURN
+    assert game.state.current_color() == offerer
+
+
+def test_cant_offer_resources_you_dont_have():
+    players = [SimplePlayer(Color.RED), SimplePlayer(Color.BLUE)]
+    game = Game(players, seed=2)
+    _advance_to_post_roll_turn_of_seat(game, 0)
+    color = game.state.current_color()
+    ore = player_num_resource_cards(game.state, color, ORE)
+    offer = (0, 0, 0, 0, ore + 1, 1, 0, 0, 0, 0)
+    with pytest.raises(ValueError):
+        game.execute(Action(color, ActionType.OFFER_TRADE, offer))
+
+
+def test_alphabeta_can_answer_trade_offers():
+    from catanatron.players.minimax import AlphaBetaPlayer
+
+    players = [SimplePlayer(Color.RED), AlphaBetaPlayer(Color.BLUE)]
+    game = Game(players, seed=3)
+    _advance_to_post_roll_turn_of_seat(game, 0)
+    offerer = game.state.current_color()
+    player_deck_replenish(game.state, offerer, WOOD, 1)
+    game.execute(
+        Action(offerer, ActionType.OFFER_TRADE, (1, 0, 0, 0, 0, 0, 1, 0, 0, 0))
+    )
+    responder = game.state.current_player()
+    action = responder.decide(game, game.playable_actions)  # used to raise
+    assert action.action_type in (ActionType.ACCEPT_TRADE, ActionType.REJECT_TRADE)

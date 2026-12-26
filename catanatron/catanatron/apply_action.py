@@ -460,6 +460,17 @@ def apply_offer_trade(state: State, action: Action):
     return ActionRecord(action=action, result=None)
 
 
+def _next_trade_responder(state: State, after_index: int) -> int:
+    """Next seat after ``after_index`` to answer the open offer, never the
+    offerer (whose seat is ``current_turn_index``). Raises StopIteration
+    when everyone has answered."""
+    return next(
+        i
+        for i in range(after_index + 1, len(state.colors))
+        if i != state.current_turn_index
+    )
+
+
 def apply_accept_trade(state: State, action: Action):
     # add yourself to self.acceptees
     index = state.colors.index(action.color)
@@ -468,11 +479,9 @@ def apply_accept_trade(state: State, action: Action):
     state.acceptees = tuple(new_acceptess)
 
     try:
-        # keep going around table w/o asking yourself or players that have answered
-        state.current_player_index = next(
-            i
-            for i, c in enumerate(state.colors)
-            if c != action.color and i > state.current_player_index
+        # keep going around table w/o asking the offerer or players that have answered
+        state.current_player_index = _next_trade_responder(
+            state, state.current_player_index
         )
         # .is_resolving_trade, .current_trade, .current_prompt, .acceptees stay the same
     except StopIteration:
@@ -486,11 +495,9 @@ def apply_accept_trade(state: State, action: Action):
 
 def apply_reject_trade(state: State, action: Action):
     try:
-        # keep going around table w/o asking yourself or players that have answered
-        state.current_player_index = next(
-            i
-            for i, c in enumerate(state.colors)
-            if c != action.color and i > state.current_player_index
+        # keep going around table w/o asking the offerer or players that have answered
+        state.current_player_index = _next_trade_responder(
+            state, state.current_player_index
         )
         # .is_resolving_trade, .current_trade, .current_prompt, .acceptees stay the same
     except StopIteration:
